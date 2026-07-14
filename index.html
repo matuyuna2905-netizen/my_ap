@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ミニ・インベーダー</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #222;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: sans-serif;
+            touch-action: none; /* スマホでのスワイプスクロールを防止 */
+        }
+        canvas {
+            background-color: #000;
+            margin-top: 10px;
+            box-shadow: 0 0 10px rgba(255,255,255,0.2);
+        }
+        #controls {
+            display: flex;
+            gap: 20px;
+            margin-top: 20px;
+        }
+        .btn {
+            background-color: #555;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 18px;
+            border-radius: 5px;
+            user-select: none;
+        }
+        .btn:active { background-color: #777; }
+        #scoreBoard { margin-top: 10px; font-size: 20px; }
+    </style>
+</head>
+<body>
+
+    <div id="scoreBoard">スコア: <span id="score">0</span></div>
+    <canvas id="gameCanvas" width="300" height="400"></canvas>
+    
+    <div id="controls">
+        <button class="btn" id="leftBtn">◀</button>
+        <button class="btn" id="shootBtn">発射</button>
+        <button class="btn" id="rightBtn">▶</button>
+    </div>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    
+    // ゲーム設定
+    let score = 0;
+    let gameOver = false;
+
+    // プレイヤー
+    const player = { x: 135, y: 350, width: 30, height: 20, speed: 5, dx: 0 };
+    let bullets = [];
+    
+    // 敵（インベーダー）
+    let enemies = [];
+    const enemyRows = 4;
+    const enemyCols = 6;
+    for (let r = 0; r < enemyRows; r++) {
+        for (let c = 0; c < enemyCols; c++) {
+            enemies.push({ x: c * 40 + 20, y: r * 30 + 20, width: 25, height: 15, alive: true });
+        }
+    }
+    let enemyDirection = 1;
+
+    // スマホボタンのイベントリスナー
+    document.getElementById("leftBtn").ontouchstart = document.getElementById("leftBtn").onmousedown = () => player.dx = -player.speed;
+    document.getElementById("leftBtn").ontouchend = document.getElementById("leftBtn").onmouseup = () => player.dx = 0;
+    
+    document.getElementById("rightBtn").ontouchstart = document.getElementById("rightBtn").onmousedown = () => player.dx = player.speed;
+    document.getElementById("rightBtn").ontouchend = document.getElementById("rightBtn").onmouseup = () => player.dx = 0;
+
+    document.getElementById("shootBtn").ontouchstart = document.getElementById("shootBtn").onmousedown = () => {
+        bullets.push({ x: player.x + player.width / 2 - 2, y: player.y, width: 4, height: 10 });
+    };
+
+    // キーボード操作（PCテスト用）
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft") player.dx = -player.speed;
+        if (e.key === "ArrowRight") player.dx = player.speed;
+        if (e.key === " " || e.key === "ArrowUp") bullets.push({ x: player.x + player.width / 2 - 2, y: player.y, width: 4, height: 10 });
+    });
+    document.addEventListener("keyup", (e) => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") player.dx = 0;
+    });
+
+    // 描画と更新ループ
+    function update() {
+        if (gameOver) return;
+
+        // 背景クリア
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // プレイヤーの移動と描画
+        player.x += player.dx;
+        if (player.x < 0) player.x = 0;
+        if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+        ctx.fillStyle = "#00FF00";
+        ctx.fillRect(player.x, player.y, player.width, player.height);
+
+        // 弾の移動と描画
+        ctx.fillStyle = "#FFFF00";
+        bullets.forEach((bullet, bIndex) => {
+            bullet.y -= 7;
+            ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+            if (bullet.y < 0) bullets.splice(bIndex, 1);
+        });
+
+        // 敵の移動・描画・当たり判定
+        let hitWall = false;
+        ctx.fillStyle = "#FF0000";
+        enemies.forEach((enemy, eIndex) => {
+            if (!enemy.alive) return;
+            
+            enemy.x += 0.5 * enemyDirection;
+            if (enemy.x <= 0 || enemy.x + enemy.width >= canvas.width) hitWall = true;
+            
+            ctx.fillRect(enemy.x, enemy.y, enemy.width, enemy.height);
+
+            // 弾との当たり判定
+            bullets.forEach((bullet, bIndex) => {
+                if (bullet.x < enemy.x + enemy.width && bullet.x + bullet.width > enemy.x &&
+                    bullet.y < enemy.y + enemy.height && bullet.y + bullet.height > enemy.y) {
+                    enemy.alive = false;
+                    bullets.splice(bIndex, 1);
+                    score += 10;
+                    document.getElementById("score").innerText = score;
+                }
+            });
+
+            // 敵が下まで到達したらゲームオーバー
+            if (enemy.y + enemy.height >= player.y) {
+                gameOver = true;
+                alert("ゲームオーバー！ スコア: " + score);
+            }
+        });
+
+        // 敵の折り返しと降下
+        if (hitWall) {
+            enemyDirection *= -1;
+            enemies.forEach(e => e.y += 10);
+        }
+
+        // 全滅判定（クリア）
+        if (enemies.every(e => !e.alive)) {
+            gameOver = true;
+            alert("クリア！ スコア: " + score);
+        }
+
+        requestAnimationFrame(update);
+    }
+
+    // ゲーム開始
+    update();
+</script>
+
+</body>
+</html>
